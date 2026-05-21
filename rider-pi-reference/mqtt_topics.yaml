@@ -1,0 +1,1270 @@
+# MQTT Topic 定义与消息 Schema
+# ===============================
+# Rider-PI 微服务总线的 Topic 定义、消息格式、QoS 策略。
+# 所有服务通过 Mosquitto Broker 通信，遵循本文件定义的消息契约。
+#
+# Topic 命名规则: {domain}/{category}/{action}
+# 消息格式: JSON（通过 MQTT payload 传输）
+# QoS: 0 = 最多一次, 1 = 至少一次, 2 = 恰好一次
+
+# ============================================================================
+# RobotCtrl — 机器人控制服务
+# ============================================================================
+robot:
+  # --- 订阅（接收指令） ---
+  subscriptions:
+    robot/cmd/move:
+      qos: 1
+      description: 机器人运动控制指令
+      schema:
+        type: object
+        required: [direction]
+        properties:
+          direction:
+            type: string
+            enum: [forward, back, left, right, turn_left, turn_right, stop]
+          velocity:
+            type: integer
+            description: 速度值 (cm/s 或 deg/s，正数)
+            minimum: 0
+            maximum: 100
+            default: 15
+          duration:
+            type: number
+            description: 持续时间（秒），null 表示持续运动
+            minimum: 0
+            nullable: true
+            default: null
+          height:
+            type: integer
+            description: RIDER 专用：车身高度
+            minimum: 75
+            maximum: 115
+            nullable: true
+
+    robot/cmd/posture:
+      qos: 1
+      description: 车身姿态控制（原地不动，仅身体运动）
+      schema:
+        type: object
+        properties:
+          roll:
+            type: number
+            description: 横滚角度（度）
+            nullable: true
+          pitch:
+            type: number
+            description: 俯仰角度（度）
+            nullable: true
+          yaw:
+            type: number
+            description: 偏航角度（度）
+            nullable: true
+          translation_x:
+            type: number
+            description: X 平移 (mm)
+            nullable: true
+          translation_y:
+            type: number
+            description: Y 平移 (mm)
+            nullable: true
+          translation_z:
+            type: number
+            description: Z 平移 / 高度 (mm)
+            nullable: true
+
+    robot/cmd/action:
+      qos: 1
+      description: 执行预设动作
+      schema:
+        type: object
+        required: [action_id]
+        properties:
+          action_id:
+            type: integer
+            description: 动作编号 (1-255)，0=取消当前动作
+            minimum: 0
+            maximum: 255
+          repeat:
+            type: integer
+            description: 重复次数，0=无限
+            default: 1
+            minimum: 0
+
+    robot/cmd/servo:
+      qos: 1
+      description: 舵机直接控制
+      schema:
+        type: object
+        required: [servo_id, angle]
+        properties:
+          servo_id:
+            type: integer
+            description: 舵机编号 (11-13前左, 21-23前右, 31-33后左, 41-43后右, 51-53手臂)
+            minimum: 11
+            maximum: 53
+          angle:
+            type: number
+            description: 目标角度（度）
+          speed:
+            type: integer
+            description: 运动速度 (1-255)
+            default: 100
+
+    robot/cmd/arm:
+      qos: 1
+      description: RIDER 手臂/爪子控制
+      schema:
+        type: object
+        properties:
+          arm_x:
+            type: number
+            description: 手臂 X 轴角度
+            nullable: true
+          arm_z:
+            type: number
+            description: 手臂 Z 轴角度
+            nullable: true
+          claw:
+            type: number
+            description: 爪子开合 (0-255, 0=闭合, 255=张开)
+            nullable: true
+          arm_mode:
+            type: integer
+            enum: [0, 1]
+            description: 手臂模式 (0/1)
+            nullable: true
+
+    robot/cmd/config:
+      qos: 1
+      description: 机器人参数配置
+      schema:
+        type: object
+        properties:
+          gait_type:
+            type: string
+            enum: [trot, walk, high_walk]
+            description: 步态类型
+            nullable: true
+          pace:
+            type: string
+            enum: [normal, slow, high]
+            description: 步频
+            nullable: true
+          mark_time_height:
+            type: integer
+            description: 原地踏步高度 (10-35)
+            minimum: 10
+            maximum: 35
+            nullable: true
+          imu_stabilization:
+            type: boolean
+            description: IMU 自稳开启/关闭
+            nullable: true
+
+    robot/cmd/motor_load:
+      qos: 1
+      description: 电机加载/卸载
+      schema:
+        type: object
+        required: [load]
+        properties:
+          load:
+            type: boolean
+            description: true=加载（上电）, false=卸载（释放）
+
+    robot/cmd/calibration:
+      qos: 1
+      description: 校准模式
+      schema:
+        type: object
+        required: [enable]
+        properties:
+          enable:
+            type: boolean
+            description: true=进入校准, false=退出校准
+
+    robot/cmd/rename_bt:
+      qos: 1
+      description: 重命名蓝牙名称
+      schema:
+        type: object
+        required: [name]
+        properties:
+          name:
+            type: string
+            description: 蓝牙名称 (ASCII，最长 10 字符)
+            maxLength: 10
+
+  # --- 发布（状态上报） ---
+  publications:
+    robot/state/battery:
+      qos: 1
+      description: 电池电量（定时上报，每秒一次）
+      retain: true
+      schema:
+        type: object
+        required: [percent, voltage]
+        properties:
+          percent:
+            type: integer
+            minimum: 0
+            maximum: 100
+          voltage:
+            type: number
+            description: 电池电压 (V)
+
+    robot/state/imu:
+      qos: 1
+      description: IMU 姿态数据（定时上报，每秒 10 次）
+      retain: false
+      schema:
+        type: object
+        required: [roll, pitch, yaw]
+        properties:
+          roll:
+            type: number
+          pitch:
+            type: number
+          yaw:
+            type: number
+          accel_x:
+            type: number
+            nullable: true
+          accel_y:
+            type: number
+            nullable: true
+          accel_z:
+            type: number
+            nullable: true
+
+    robot/state/motors:
+      qos: 1
+      description: 所有舵机角度（按需上报）
+      retain: false
+      schema:
+        type: object
+        required: [servos]
+        properties:
+          servos:
+            type: array
+            description: 16 个舵机角度值
+            items:
+              type: integer
+              minimum: 0
+              maximum: 255
+
+    robot/state/status:
+      qos: 1
+      description: 机器人运行状态
+      retain: true
+      schema:
+        type: object
+        required: [connected, robot_type, firmware_version]
+        properties:
+          connected:
+            type: boolean
+          robot_type:
+            type: string
+            enum: [M, L, R]
+            description: M=MINI, L=LITE, R=RIDER
+          firmware_version:
+            type: string
+          motor_loaded:
+            type: boolean
+          calibration_active:
+            type: boolean
+          imu_stabilization:
+            type: boolean
+          current_action:
+            type: integer
+            description: 当前正在执行的动作编号，0=无
+            default: 0
+
+    robot/event/action_done:
+      qos: 1
+      description: 动作执行完成事件
+      schema:
+        type: object
+        required: [action_id]
+        properties:
+          action_id:
+            type: integer
+
+    robot/event/error:
+      qos: 2
+      description: 机器人异常事件
+      schema:
+        type: object
+        required: [code, message]
+        properties:
+          code:
+            type: string
+            enum: [serial_error, motor_fault, overheat, low_battery, calibration_failed, timeout]
+          message:
+            type: string
+          detail:
+            type: string
+            nullable: true
+
+# ============================================================================
+# CVEngine — 计算机视觉服务
+# ============================================================================
+cv:
+  subscriptions:
+    cv/cmd/detect:
+      qos: 1
+      description: 启动目标检测
+      schema:
+        type: object
+        required: [mode]
+        properties:
+          mode:
+            type: string
+            enum: [yolo, face, pose, hand, qrcode, license_plate, color, objectron, gesture]
+          model:
+            type: string
+            description: 模型名称/路径（可选，使用默认模型）
+            nullable: true
+          classes:
+            type: array
+            description: 关注的类别（YOLO 类别名），空=所有
+            items:
+              type: string
+            nullable: true
+          confidence:
+            type: number
+            description: 置信度阈值 (0-1)
+            minimum: 0
+            maximum: 1
+            default: 0.5
+          roi:
+            type: object
+            description: 检测区域 (x, y, w, h)，null=全图
+            properties:
+              x: { type: integer }
+              y: { type: integer }
+              w: { type: integer }
+              h: { type: integer }
+            nullable: true
+
+    cv/cmd/track:
+      qos: 1
+      description: 启动目标追踪
+      schema:
+        type: object
+        required: [mode]
+        properties:
+          mode:
+            type: string
+            enum: [color, face, gesture, object]
+          target:
+            description: 追踪目标参数
+            oneOf:
+              - type: object  # color tracking
+                properties:
+                  h_min: { type: integer, minimum: 0, maximum: 180 }
+                  h_max: { type: integer, minimum: 0, maximum: 180 }
+                  s_min: { type: integer, minimum: 0, maximum: 255 }
+                  s_max: { type: integer, minimum: 0, maximum: 255, default: 255 }
+                  v_min: { type: integer, minimum: 0, maximum: 255 }
+                  v_max: { type: integer, minimum: 0, maximum: 255, default: 255 }
+              - type: object  # face tracking
+                properties:
+                  face_id: { type: integer, description: 要追踪的人脸 ID }
+              - type: object  # gesture tracking
+                properties:
+                  gesture_name:
+                    type: string
+                    enum: [open_palm, fist, thumbs_up, peace, ok, one, two, three, four, five]
+              - type: object  # generic object
+                properties:
+                  label: { type: string }
+          robot_follow:
+            type: boolean
+            description: 是否控制机器人跟随目标
+            default: false
+          follow_distance:
+            type: number
+            description: 跟随距离 (cm)，仅在 robot_follow=true 时有效
+            default: 30
+
+    cv/cmd/stream:
+      qos: 1
+      description: 视频推流控制
+      schema:
+        type: object
+        required: [enable]
+        properties:
+          enable:
+            type: boolean
+          width:
+            type: integer
+            default: 640
+          height:
+            type: integer
+            default: 480
+          fps:
+            type: integer
+            default: 15
+          quality:
+            type: integer
+            description: JPEG 质量 (1-100)
+            minimum: 1
+            maximum: 100
+            default: 80
+          overlay:
+            type: boolean
+            description: 是否叠加检测结果
+            default: true
+
+    cv/cmd/stop:
+      qos: 1
+      description: 停止当前视觉任务
+      schema:
+        type: object
+
+  publications:
+    cv/result/objects:
+      qos: 0
+      description: 目标检测结果（高频，QoS 0 避免积压）
+      schema:
+        type: object
+        required: [timestamp, objects]
+        properties:
+          timestamp:
+            type: number
+            description: Unix 时间戳
+          frame_width:
+            type: integer
+          frame_height:
+            type: integer
+          objects:
+            type: array
+            items:
+              type: object
+              required: [label, confidence, bbox]
+              properties:
+                label:
+                  type: string
+                confidence:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                bbox:
+                  type: object
+                  description: 边界框 (x, y, w, h)
+                  properties:
+                    x: { type: integer }
+                    y: { type: integer }
+                    w: { type: integer }
+                    h: { type: integer }
+                center:
+                  type: object
+                  description: 中心点归一化坐标 (0-1)
+                  properties:
+                    x: { type: number }
+                    y: { type: number }
+
+    cv/result/gesture:
+      qos: 0
+      description: 手势识别结果
+      schema:
+        type: object
+        required: [timestamp, gestures]
+        properties:
+          timestamp:
+            type: number
+          gestures:
+            type: array
+            items:
+              type: object
+              required: [name, hand]
+              properties:
+                name:
+                  type: string
+                  enum: [open_palm, fist, thumbs_up, peace, ok, one, two, three, four, five, rock, spider_man, i_love_you]
+                hand:
+                  type: string
+                  enum: [left, right]
+                confidence:
+                  type: number
+                landmarks:
+                  type: array
+                  description: 21 个手部关键点 [(x,y,z), ...]
+                  items:
+                    type: object
+                    properties:
+                      x: { type: number }
+                      y: { type: number }
+                      z: { type: number }
+                  nullable: true
+
+    cv/result/faces:
+      qos: 0
+      description: 人脸检测/特征点结果
+      schema:
+        type: object
+        required: [timestamp, faces]
+        properties:
+          timestamp:
+            type: number
+          faces:
+            type: array
+            items:
+              type: object
+              required: [id, bbox]
+              properties:
+                id:
+                  type: integer
+                bbox:
+                  type: object
+                  properties:
+                    x: { type: integer }
+                    y: { type: integer }
+                    w: { type: integer }
+                    h: { type: integer }
+                landmarks:
+                  type: array
+                  description: 468 个面部特征点
+                  nullable: true
+                center:
+                  type: object
+                  properties:
+                    x: { type: number }
+                    y: { type: number }
+
+    cv/result/qrcode:
+      qos: 1
+      description: 二维码识别结果
+      schema:
+        type: object
+        required: [timestamp, codes]
+        properties:
+          timestamp:
+            type: number
+          codes:
+            type: array
+            items:
+              type: object
+              required: [data, bbox]
+              properties:
+                data:
+                  type: string
+                  description: 二维码内容
+                type:
+                  type: string
+                  enum: [QR_CODE, BAR_CODE, EAN_8, EAN_13, etc.]
+                bbox:
+                  type: object
+                  properties:
+                    x: { type: integer }
+                    y: { type: integer }
+                    w: { type: integer }
+                    h: { type: integer }
+
+    cv/result/tracking:
+      qos: 0
+      description: 目标追踪结果（含机器人控制建议）
+      schema:
+        type: object
+        required: [timestamp, target]
+        properties:
+          timestamp:
+            type: number
+          target:
+            type: object
+            properties:
+              has_target:
+                type: boolean
+              center_x:
+                type: number
+                description: 目标中心 X 归一化 (0-1)
+              center_y:
+                type: number
+                description: 目标中心 Y 归一化 (0-1)
+              area:
+                type: number
+                description: 目标面积占比 (0-1)
+              distance_estimate:
+                type: number
+                description: 估计距离 (cm)
+                nullable: true
+              control_suggestion:
+                type: object
+                description: 建议的机器人运动指令（robot/cmd/move 格式）
+                nullable: true
+                properties:
+                  direction:
+                    type: string
+                    enum: [forward, back, left, right, turn_left, turn_right, stop]
+                  velocity:
+                    type: integer
+
+    cv/event/video_frame:
+      qos: 0
+      description: 视频帧 JPEG 数据（低 QoS，直接推送给 Web 服务）
+      schema:
+        type: object
+        required: [timestamp, jpeg_data]
+        properties:
+          timestamp:
+            type: number
+          jpeg_data:
+            type: string
+            description: Base64 编码的 JPEG 图片
+          frame_width:
+            type: integer
+          frame_height:
+            type: integer
+
+# ============================================================================
+# AI — AI 云端服务
+# ============================================================================
+ai:
+  subscriptions:
+    ai/cmd/chat:
+      qos: 1
+      description: 发送对话请求
+      schema:
+        type: object
+        required: [prompt]
+        properties:
+          prompt:
+            type: string
+            description: 用户输入文本
+          system_prompt:
+            type: string
+            description: 系统提示词
+            nullable: true
+          history:
+            type: array
+            description: 对话历史 [(role, content), ...]
+            nullable: true
+            items:
+              type: object
+              properties:
+                role:
+                  type: string
+                  enum: [user, assistant, system]
+                content:
+                  type: string
+          provider:
+            type: string
+            enum: [spark, openai, local]
+            description: LLM 提供商，默认使用配置中的默认值
+            nullable: true
+          image:
+            type: string
+            description: Base64 编码的图片（用于视觉理解）
+            nullable: true
+
+    ai/cmd/speech:
+      qos: 1
+      description: 语音识别请求
+      schema:
+        type: object
+        required: [audio_path]
+        properties:
+          audio_path:
+            type: string
+            description: WAV 音频文件路径
+          lang:
+            type: string
+            enum: [zh_cn, en_us]
+            default: zh_cn
+          provider:
+            type: string
+            enum: [spark, openai, local]
+            nullable: true
+
+    ai/cmd/tts:
+      qos: 1
+      description: 文本转语音请求
+      schema:
+        type: object
+        required: [text]
+        properties:
+          text:
+            type: string
+          lang:
+            type: string
+            enum: [zh_cn, en_us]
+            default: zh_cn
+          voice:
+            type: string
+            description: 音色选择
+            default: xiaoyan
+          speed:
+            type: integer
+            minimum: 0
+            maximum: 100
+            default: 50
+          provider:
+            type: string
+            enum: [spark, openai, local]
+            nullable: true
+
+    ai/cmd/image_gen:
+      qos: 1
+      description: AI 图像生成
+      schema:
+        type: object
+        required: [prompt]
+        properties:
+          prompt:
+            type: string
+          width:
+            type: integer
+            default: 512
+          height:
+            type: integer
+            default: 512
+
+  publications:
+    ai/result/text:
+      qos: 1
+      description: LLM 对话回复
+      schema:
+        type: object
+        required: [text, prompt_id]
+        properties:
+          text:
+            type: string
+          prompt_id:
+            type: string
+            description: 请求对应的 ID，用于关联请求和响应
+          tokens_used:
+            type: integer
+            nullable: true
+
+    ai/result/transcript:
+      qos: 1
+      description: 语音识别结果
+      schema:
+        type: object
+        required: [text, lang]
+        properties:
+          text:
+            type: string
+          lang:
+            type: string
+          confidence:
+            type: number
+            minimum: 0
+            maximum: 1
+            nullable: true
+
+    ai/result/tts:
+      qos: 1
+      description: TTS 合成完成
+      schema:
+        type: object
+        required: [audio_path]
+        properties:
+          audio_path:
+            type: string
+            description: 生成的音频文件路径
+          format:
+            type: string
+            enum: [wav, mp3]
+            default: mp3
+          duration:
+            type: number
+            description: 音频时长（秒）
+            nullable: true
+
+    ai/result/image:
+      qos: 1
+      description: AI 生成图片结果
+      schema:
+        type: object
+        required: [image_path]
+        properties:
+          image_path:
+            type: string
+          width:
+            type: integer
+          height:
+            type: integer
+
+    ai/event/stream:
+      qos: 0
+      description: LLM 流式输出片段
+      schema:
+        type: object
+        required: [prompt_id, chunk, is_last]
+        properties:
+          prompt_id:
+            type: string
+          chunk:
+            type: string
+          is_last:
+            type: boolean
+
+# ============================================================================
+# AudioSrv — 音频服务
+# ============================================================================
+audio:
+  subscriptions:
+    audio/cmd/play:
+      qos: 1
+      description: 播放音频文件
+      schema:
+        type: object
+        required: [file_path]
+        properties:
+          file_path:
+            type: string
+          loop:
+            type: boolean
+            default: false
+          volume:
+            type: integer
+            minimum: 0
+            maximum: 100
+            nullable: true
+
+    audio/cmd/record:
+      qos: 1
+      description: 开始/停止录音
+      schema:
+        type: object
+        required: [action]
+        properties:
+          action:
+            type: string
+            enum: [start, stop]
+          duration:
+            type: number
+            description: 录音时长（秒），仅在 action=start 时有效，0=手动停止
+            default: 5
+          sample_rate:
+            type: integer
+            default: 16000
+          output_path:
+            type: string
+            description: 输出 WAV 路径，null=默认路径
+            nullable: true
+
+    audio/cmd/stop_playback:
+      qos: 1
+      description: 停止当前播放
+      schema:
+        type: object
+
+    audio/cmd/volume:
+      qos: 1
+      description: 设置/查询音量
+      schema:
+        type: object
+        properties:
+          volume:
+            type: integer
+            minimum: 0
+            maximum: 100
+            nullable: true
+            description: null=查询音量
+
+    audio/cmd/wakeword:
+      qos: 1
+      description: 唤醒词检测控制
+      schema:
+        type: object
+        required: [enable]
+        properties:
+          enable:
+            type: boolean
+          model:
+            type: string
+            description: 唤醒词模型名称
+            default: lulu
+            enum: [lulu, custom]
+
+  publications:
+    audio/event/done:
+      qos: 1
+      description: 播放/录音完成事件
+      schema:
+        type: object
+        required: [action, file_path]
+        properties:
+          action:
+            type: string
+            enum: [playback, record]
+          file_path:
+            type: string
+          duration:
+            type: number
+            nullable: true
+
+    audio/event/wakeword:
+      qos: 1
+      description: 唤醒词检测到事件
+      schema:
+        type: object
+        required: [word, confidence]
+        properties:
+          word:
+            type: string
+          confidence:
+            type: number
+          timestamp:
+            type: number
+
+    audio/event/error:
+      qos: 1
+      description: 音频异常事件
+      schema:
+        type: object
+        required: [code, message]
+        properties:
+          code:
+            type: string
+            enum: [device_not_found, playback_error, record_error, wakeword_error]
+          message:
+            type: string
+
+# ============================================================================
+# WebAPI — Web 服务
+# ============================================================================
+web:
+  subscriptions:
+    web/cmd/#:
+      qos: 1
+      description: Web 通用指令（通配符，Web 层解析后转发到对应服务 Topic）
+
+    web/cmd/tcp_send:
+      qos: 1
+      description: 通过 TCP 发送数据给移动端 APP（兼容旧协议）
+      schema:
+        type: object
+        required: [data]
+        properties:
+          data:
+            type: string
+            description: 要发送给 APP 的协议帧（hex 编码）
+
+  publications:
+    web/event/client_connected:
+      qos: 1
+      retain: true
+      description: 移动端 APP 连接状态变更
+      schema:
+        type: object
+        required: [connected]
+        properties:
+          connected:
+            type: boolean
+          client_ip:
+            type: string
+            nullable: true
+          client_count:
+            type: integer
+
+    web/event/tcp_data:
+      qos: 0
+      description: 从移动端 APP 收到的 TCP 数据
+      schema:
+        type: object
+        required: [data]
+        properties:
+          data:
+            type: string
+            description: 协议帧（hex 编码）
+
+# ============================================================================
+# LCDUI — LCD 界面服务
+# ============================================================================
+ui:
+  subscriptions:
+    ui/cmd/display:
+      qos: 1
+      description: LCD 显示控制
+      schema:
+        type: object
+        properties:
+          clear:
+            type: boolean
+            description: 清屏
+            nullable: true
+          text:
+            type: array
+            description: 多行文本 [(x, y, text, size, color), ...]
+            nullable: true
+          image:
+            type: string
+            description: 图片文件路径
+            nullable: true
+          menu:
+            type: object
+            description: 菜单配置
+            nullable: true
+            properties:
+              title:
+                type: string
+              items:
+                type: array
+                description: [(icon, text), ...]
+                items:
+                  type: object
+                  properties:
+                    icon: { type: string }
+                    text: { type: string }
+              selected:
+                type: integer
+                default: 0
+          backlight:
+            type: boolean
+            nullable: true
+
+    ui/cmd/alert:
+      qos: 1
+      description: 弹出提示/确认框
+      schema:
+        type: object
+        required: [message]
+        properties:
+          message:
+            type: string
+          type:
+            type: string
+            enum: [info, warning, error, confirm]
+            default: info
+          duration:
+            type: number
+            description: 自动消失时间（秒），0=手动关闭
+            default: 3
+
+    ui/cmd/audio_vis:
+      qos: 0
+      description: 音频可视化数据（波形/频谱）
+      schema:
+        type: object
+        properties:
+          wave_data:
+            type: array
+            description: FFT 幅度数组
+            items:
+              type: number
+            nullable: true
+          cir_data:
+            type: array
+            description: 跳动的圆参数
+            items:
+              type: object
+              properties:
+                radius: { type: number }
+                color: { type: string }
+            nullable: true
+
+  publications:
+    ui/event/button:
+      qos: 1
+      description: 物理按键事件
+      schema:
+        type: object
+        required: [button, event]
+        properties:
+          button:
+            type: string
+            enum: [A, B, C, D]
+          event:
+            type: string
+            enum: [press, release, long_press]
+          duration:
+            type: number
+            description: 长按持续时间（秒）
+            nullable: true
+
+    ui/event/touch:
+      qos: 1
+      description: 触摸事件（如果 LCD 支持触摸）
+      schema:
+        type: object
+        required: [x, y, event]
+        properties:
+          x:
+            type: integer
+          y:
+            type: integer
+          event:
+            type: string
+            enum: [down, up, move]
+
+# ============================================================================
+# System — 系统级 Topic
+# ============================================================================
+system:
+  subscriptions:
+    system/cmd/shutdown:
+      qos: 2
+      description: 系统关机
+      schema:
+        type: object
+        properties:
+          delay:
+            type: integer
+            description: 延迟时间（秒）
+            default: 0
+
+    system/cmd/reboot:
+      qos: 2
+      description: 系统重启
+      schema:
+        type: object
+        properties:
+          delay:
+            type: integer
+            default: 0
+
+    system/cmd/wifi_config:
+      qos: 1
+      description: WiFi 配网
+      schema:
+        type: object
+        required: [ssid, password]
+        properties:
+          ssid:
+            type: string
+          password:
+            type: string
+
+    system/cmd/cpu_mode:
+      qos: 1
+      description: CPU 性能模式切换
+      schema:
+        type: object
+        required: [mode]
+        properties:
+          mode:
+            type: string
+            enum: [powersave, conservative, ondemand, performance]
+
+    system/cmd/update:
+      qos: 2
+      description: 触发系统更新
+      schema:
+        type: object
+        properties:
+          repo_url:
+            type: string
+            default: https://github.com/Xgorobot/RaspberryPi-CM4
+          branch:
+            type: string
+            default: main
+          force:
+            type: boolean
+            default: false
+
+  publications:
+    system/state/health:
+      qos: 1
+      retain: true
+      description: 系统健康状态（定时上报）
+      schema:
+        type: object
+        required: [timestamp, services]
+        properties:
+          timestamp:
+            type: number
+          services:
+            type: object
+            description: 各服务状态 {service_name: running|stopped|error}
+            additionalProperties:
+              type: string
+              enum: [running, stopped, error]
+          cpu_usage:
+            type: number
+            nullable: true
+          cpu_temp:
+            type: number
+            nullable: true
+          memory_used:
+            type: number
+            nullable: true
+          memory_total:
+            type: number
+            nullable: true
+          disk_used:
+            type: number
+            nullable: true
+          disk_total:
+            type: number
+            nullable: true
+          wifi_ssid:
+            type: string
+            nullable: true
+          ip_address:
+            type: string
+            nullable: true
+
+    system/state/network:
+      qos: 1
+      retain: true
+      description: 网络状态变更
+      schema:
+        type: object
+        required: [connected]
+        properties:
+          connected:
+            type: boolean
+          ssid:
+            type: string
+            nullable: true
+          ip:
+            type: string
+            nullable: true
+          signal_strength:
+            type: integer
+            nullable: true
+
+    system/event/startup:
+      qos: 1
+      description: 系统启动完成
+      schema:
+        type: object
+        required: [timestamp, platform]
+        properties:
+          timestamp:
+            type: number
+          platform:
+            type: string
+          services_loaded:
+            type: array
+            items:
+              type: string
+
+    system/event/update_progress:
+      qos: 1
+      description: 更新进度
+      schema:
+        type: object
+        required: [stage, progress]
+        properties:
+          stage:
+            type: string
+            enum: [downloading, installing, verifying, complete, failed]
+          progress:
+            type: integer
+            minimum: 0
+            maximum: 100
+          message:
+            type: string
+            nullable: true
+
+# ============================================================================
+# MQTT 连接约定
+# ============================================================================
+connection:
+  # 所有服务使用统一的 client_id 前缀
+  client_id_prefix: "rider-pi"
+  # QoS 等级说明
+  qos_policy:
+    qos0: 用于高频传感器数据（imu、video_frame、检测结果），允许丢帧
+    qos1: 默认 QoS，确保消息至少到达一次
+    qos2: 用于关键指令（关机、重启、更新），确保恰好到达一次
+  # 遗嘱消息（Last Will）
+  will_topic: "system/state/health"
+  will_qos: 1
+  will_retain: true

@@ -1,0 +1,1087 @@
+# 配置结构定义
+# ==============
+# Rider-PI 的配置文件层次结构定义（兼容 JSON Schema Draft-07）。
+# 配置文件按优先级加载：default.yaml → platform/{platform}.yaml → 环境变量
+#
+# 文件位置：
+#   config/default.yaml          — 默认配置（所有平台通用）
+#   config/platform/rpi.yaml     — 树莓派 CM4 平台专属
+#   config/platform/rk3566.yaml  — 瑞芯微 RK3566 平台专属
+
+$schema: http://json-schema.org/draft-07/schema#
+$id: https://rider-pi/schemas/config.yaml
+type: object
+additionalProperties: false
+
+properties:
+
+  # ==========================================================================
+  # 平台信息
+  # ==========================================================================
+  platform:
+    type: object
+    description: 当前平台的硬件信息
+    additionalProperties: false
+    properties:
+      name:
+        type: string
+        description: 平台名称
+        enum: [rpi_cm4, rk3566_opi3b, mock, unknown]
+        default: unknown
+      architecture:
+        type: string
+        description: CPU 架构
+        enum: [armv7l, aarch64, x86_64]
+        default: aarch64
+      board:
+        type: string
+        description: 具体板卡型号
+        examples: ["Raspberry Pi CM4", "Orange Pi 3B"]
+      npu:
+        type: string
+        description: NPU 型号（仅 RK3566）
+        nullable: true
+        examples: ["RKNPU"]
+
+  # ==========================================================================
+  # MQTT Broker
+  # ==========================================================================
+  mqtt:
+    type: object
+    description: MQTT 连接配置
+    additionalProperties: false
+    properties:
+      host:
+        type: string
+        default: localhost
+      port:
+        type: integer
+        minimum: 1
+        maximum: 65535
+        default: 1883
+      keepalive:
+        type: integer
+        description: 心跳周期（秒）
+        default: 60
+      username:
+        type: string
+        nullable: true
+        default: null
+      password:
+        type: string
+        nullable: true
+        default: null
+      tls:
+        type: object
+        description: TLS 配置（可选）
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          ca_cert:
+            type: string
+            nullable: true
+          client_cert:
+            type: string
+            nullable: true
+          client_key:
+            type: string
+            nullable: true
+      client_id_prefix:
+        type: string
+        default: rider-pi
+      reconnect:
+        type: object
+        additionalProperties: false
+        properties:
+          max_attempts:
+            type: integer
+            default: 10
+          delay_start:
+            type: number
+            description: 首次重连延迟（秒）
+            default: 1.0
+          delay_max:
+            type: number
+            description: 最大重连延迟（秒），指数退避
+            default: 30.0
+      will:
+        type: object
+        description: 遗嘱消息
+        additionalProperties: false
+        properties:
+          topic:
+            type: string
+            default: system/state/health
+          qos:
+            type: integer
+            enum: [0, 1, 2]
+            default: 1
+          retain:
+            type: boolean
+            default: true
+
+  # ==========================================================================
+  # HAL 硬件抽象层
+  # ==========================================================================
+  hal:
+    type: object
+    description: HAL 硬件参数。默认值适用于 mock 模式，具体平台在 platform/*.yaml 中覆盖。
+    additionalProperties: false
+    properties:
+
+      # --- GPIO ---
+      gpio:
+        type: object
+        additionalProperties: false
+        properties:
+          library:
+            type: string
+            description: GPIO 库
+            enum: [RPi.GPIO, lgpio, mock]
+            default: mock
+          pins:
+            type: object
+            description: 物理引脚映射 (BCM 编号)
+            additionalProperties: false
+            properties:
+              button_a:
+                type: integer
+                default: 24
+              button_b:
+                type: integer
+                default: 23
+              button_c:
+                type: integer
+                default: 17
+              button_d:
+                type: integer
+                default: 22
+              rgb_red:
+                type: integer
+                nullable: true
+                default: null
+              rgb_green:
+                type: integer
+                nullable: true
+                default: null
+              rgb_blue:
+                type: integer
+                nullable: true
+                default: null
+          rgb_type:
+            type: string
+            description: RGB LED 类型
+            enum: [ws2812, gpio_pwm, none]
+            default: none
+
+      # --- Display 显示 ---
+      display:
+        type: object
+        additionalProperties: false
+        properties:
+          lcd:
+            type: object
+            description: 主 LCD 配置
+            additionalProperties: false
+            properties:
+              enabled:
+                type: boolean
+                default: false
+              driver:
+                type: string
+                description: 显示驱动
+                enum: [xgoscreen, st7789, fbtft, mock]
+                default: mock
+              spi_bus:
+                type: integer
+                default: 0
+              spi_device:
+                type: integer
+                default: 0
+              spi_speed:
+                type: integer
+                description: SPI 时钟频率 (Hz)
+                default: 40000000
+              dc_pin:
+                type: integer
+                description: Data/Command 引脚
+                default: 25
+              rst_pin:
+                type: integer
+                description: Reset 引脚
+                default: 27
+              bl_pin:
+                type: integer
+                description: 背光控制引脚
+                nullable: true
+                default: 18
+              width:
+                type: integer
+                default: 320
+              height:
+                type: integer
+                default: 240
+              rotation:
+                type: integer
+                enum: [0, 90, 180, 270]
+                default: 0
+          oled:
+            type: object
+            description: 副 OLED 配置
+            additionalProperties: false
+            properties:
+              enabled:
+                type: boolean
+                default: false
+              driver:
+                type: string
+                enum: [ssd1306, sh1106, mock]
+                default: mock
+              i2c_bus:
+                type: integer
+                default: 1
+              i2c_address:
+                type: integer
+                default: 0x3C
+              width:
+                type: integer
+                default: 128
+              height:
+                type: integer
+                default: 32
+          font:
+            type: object
+            description: 字体配置
+            additionalProperties: false
+            properties:
+              default_font:
+                type: string
+                description: 默认 CJK 字体路径
+                default: /usr/share/fonts/truetype/wqy/wqy-microhei.ttc
+              emoji_font:
+                type: string
+                description: Emoji 字体路径
+                nullable: true
+                default: null
+
+      # --- Serial 串口 ---
+      serial:
+        type: object
+        additionalProperties: false
+        properties:
+          port:
+            type: string
+            description: 串口设备路径
+            default: /dev/ttyAMA0
+          baud_rate:
+            type: integer
+            default: 115200
+          timeout:
+            type: number
+            description: 读取超时（秒）
+            default: 0.5
+          write_timeout:
+            type: number
+            description: 写入超时（秒）
+            default: 1.0
+          permissions_fix:
+            type: boolean
+            description: 自动修复串口权限 (chmod 777)
+            default: false
+
+      # --- Camera 摄像头 ---
+      camera:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          backend:
+            type: string
+            description: 摄像头后端
+            enum: [opencv, picamera2, v4l2, gstreamer, mock]
+            default: mock
+          device_id:
+            type: integer
+            default: 0
+          device_path:
+            type: string
+            description: 摄像头设备路径（v4l2 后端使用）
+            default: /dev/video0
+          width:
+            type: integer
+            default: 640
+          height:
+            type: integer
+            default: 480
+          fps:
+            type: integer
+            default: 30
+          fourcc:
+            type: string
+            default: MJPG
+          rotation:
+            type: integer
+            enum: [0, 90, 180, 270]
+            default: 0
+          auto_exposure:
+            type: boolean
+            default: true
+          exposure_value:
+            type: integer
+            default: 0
+
+      # --- Audio 音频 ---
+      audio:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          backend:
+            type: string
+            description: 音频后端
+            enum: [pyaudio, alsa, pulseaudio, mock]
+            default: mock
+          playback:
+            type: object
+            additionalProperties: false
+            properties:
+              device:
+                type: string
+                description: 播放设备名
+                default: default
+              player:
+                type: string
+                description: 播放器命令
+                enum: [mplayer, aplay, paplay]
+                default: aplay
+              default_volume:
+                type: integer
+                minimum: 0
+                maximum: 100
+                default: 70
+          recording:
+            type: object
+            additionalProperties: false
+            properties:
+              device:
+                type: string
+                default: default
+              sample_rate:
+                type: integer
+                default: 16000
+              channels:
+                type: integer
+                default: 1
+              chunk_size:
+                type: integer
+                default: 1024
+
+      # --- IMU ---
+      imu:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          source:
+            type: string
+            description: IMU 数据源
+            enum: [i2c, serial, builtin, mock]
+            default: mock
+          chip:
+            type: string
+            description: IMU 芯片型号（i2c 模式）
+            enum: [mpu6050, mpu9250, icm20948, bno055, mpu6886]
+            default: mpu6050
+          i2c_bus:
+            type: integer
+            default: 1
+          i2c_address:
+            type: integer
+            default: 0x68
+
+  # ==========================================================================
+  # 服务管理
+  # ==========================================================================
+  services:
+    type: object
+    description: 哪些微服务需要启动
+    additionalProperties: false
+    properties:
+      robot_ctrl:
+        type: boolean
+        description: 机器人控制服务
+        default: true
+      cv_engine:
+        type: boolean
+        description: 计算机视觉服务
+        default: true
+      ai_cloud:
+        type: boolean
+        description: AI 云端服务
+        default: true
+      web_api:
+        type: boolean
+        description: Flask Web API 服务
+        default: true
+      lcd_ui:
+        type: boolean
+        description: LCD 界面服务
+        default: true
+      audio_srv:
+        type: boolean
+        description: 音频服务
+        default: true
+
+  # ==========================================================================
+  # 机器人参数
+  # ==========================================================================
+  robot:
+    type: object
+    description: 机器人控制参数
+    additionalProperties: false
+    properties:
+      type:
+        type: string
+        description: 自动检测 = auto，也可手动指定
+        enum: [auto, MINI, LITE, RIDER]
+        default: auto
+      serial_port:
+        type: string
+        default: /dev/ttyAMA0
+      serial_baud:
+        type: integer
+        default: 115200
+      default_pace:
+        type: string
+        enum: [normal, slow, high]
+        default: normal
+      default_gait:
+        type: string
+        enum: [trot, walk, high_walk]
+        default: walk
+      limits:
+        type: object
+        description: 运动限幅参数（各类型使用不同默认值，此处为 RIDER 默认）
+        additionalProperties: false
+        properties:
+          vx:
+            type: number
+            default: 25
+          vy:
+            type: number
+            default: 18
+          vyaw:
+            type: number
+            default: 100
+          translation:
+            type: object
+            additionalProperties: false
+            properties:
+              x: { type: number, default: 35 }
+              y: { type: number, default: 18 }
+              z_min: { type: number, default: 75 }
+              z_max: { type: number, default: 115 }
+          attitude:
+            type: object
+            additionalProperties: false
+            properties:
+              roll: { type: number, default: 20 }
+              pitch: { type: number, default: 15 }
+              yaw: { type: number, default: 11 }
+          mark_time:
+            type: object
+            additionalProperties: false
+            properties:
+              min: { type: number, default: 10 }
+              max: { type: number, default: 35 }
+      action_map:
+        type: object
+        description: 动作编号到名称的映射（兼容旧动作系统）
+        additionalProperties:
+          type: string
+        default: {}
+      state_publish_interval:
+        type: number
+        description: 状态上报间隔（秒）
+        default: 1.0
+
+  # ==========================================================================
+  # 视觉参数
+  # ==========================================================================
+  vision:
+    type: object
+    description: 计算机视觉参数
+    additionalProperties: false
+    properties:
+      yolo:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: true
+          backend:
+            type: string
+            enum: [onnx, tflite, openvino, rknn]
+            default: onnx
+          model_path:
+            type: string
+            default: /home/pi/model/Model.onnX
+          class_names_path:
+            type: string
+            description: 类别名称文件
+            default: /home/pi/model/coco.names
+          confidence_threshold:
+            type: number
+            minimum: 0
+            maximum: 1
+            default: 0.5
+          nms_threshold:
+            type: number
+            minimum: 0
+            maximum: 1
+            default: 0.4
+          input_size:
+            type: integer
+            description: 模型输入尺寸
+            default: 640
+      mediapipe:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: true
+          model_root:
+            type: string
+            default: /home/pi/model/
+          face_detection:
+            type: object
+            additionalProperties: false
+            properties:
+              model: { type: string, default: face_detection_short_range.tflite }
+              min_confidence: { type: number, default: 0.5 }
+          face_landmarks:
+            type: object
+            additionalProperties: false
+            properties:
+              model: { type: string, default: face_landmarker_v2_with_blendshapes.task }
+          hand_tracking:
+            type: object
+            additionalProperties: false
+            properties:
+              model: { type: string, default: hand_landmarker.task }
+              max_hands: { type: integer, default: 2 }
+              min_confidence: { type: number, default: 0.5 }
+          pose_estimation:
+            type: object
+            additionalProperties: false
+            properties:
+              model: { type: string, default: pose_landmarker.task }
+              min_confidence: { type: number, default: 0.5 }
+          objectron:
+            type: object
+            additionalProperties: false
+            properties:
+              model: { type: string, default: objectron_cup.tflite }
+      color_tracking:
+        type: object
+        additionalProperties: false
+        properties:
+          blur_kernel:
+            type: integer
+            default: 5
+          morph_kernel:
+            type: integer
+            default: 3
+          min_area:
+            type: integer
+            description: 最小轮廓面积
+            default: 200
+      qrcode:
+        type: object
+        additionalProperties: false
+        properties:
+          backend:
+            type: string
+            enum: [opencv, zbar, pyzbar]
+            default: opencv
+      license_plate:
+        type: object
+        additionalProperties: false
+        properties:
+          model_path:
+            type: string
+            default: /home/pi/model/license_plate.onnx
+
+  # ==========================================================================
+  # AI 服务参数
+  # ==========================================================================
+  ai:
+    type: object
+    description: AI 服务（LLM/TTS/STT）配置
+    additionalProperties: false
+    properties:
+      providers:
+        type: object
+        additionalProperties: false
+        properties:
+          spark:
+            type: object
+            description: 讯飞星火
+            additionalProperties: false
+            properties:
+              enabled:
+                type: boolean
+                default: false
+              app_id:
+                type: string
+              api_key:
+                type: string
+              api_secret:
+                type: string
+              llm_ws_url:
+                type: string
+                default: wss://spark-api.xf-yun.com/v4.0/chat
+              tts_ws_url:
+                type: string
+                default: wss://ws-api.xfyun.cn/v2/tts
+              stt_ws_url:
+                type: string
+                default: wss://ws-api.xfyun.cn/v2/iat
+          openai:
+            type: object
+            description: OpenAI 兼容 API
+            additionalProperties: false
+            properties:
+              enabled:
+                type: boolean
+                default: false
+              api_key:
+                type: string
+              base_url:
+                type: string
+                default: https://api.openai.com/v1
+              model:
+                type: string
+                default: gpt-4o
+              tts_model:
+                type: string
+                default: tts-1
+              stt_model:
+                type: string
+                default: whisper-1
+          local:
+            type: object
+            description: 本地模型（如 Ollama / llama.cpp）
+            additionalProperties: false
+            properties:
+              enabled:
+                type: boolean
+                default: false
+              llm_endpoint:
+                type: string
+                default: http://localhost:11434
+              llm_model:
+                type: string
+                default: qwen2:7b
+              tts_engine:
+                type: string
+                enum: [espeak, piper, none]
+                default: espeak
+              stt_engine:
+                type: string
+                enum: [vosk, whisper_cpp, none]
+                default: none
+      default_provider:
+        type: string
+        enum: [spark, openai, local]
+        default: spark
+      tts:
+        type: object
+        additionalProperties: false
+        properties:
+          default_voice:
+            type: string
+            default: xiaoyan
+          default_speed:
+            type: integer
+            minimum: 0
+            maximum: 100
+            default: 50
+      stt:
+        type: object
+        additionalProperties: false
+        properties:
+          default_lang:
+            type: string
+            enum: [zh_cn, en_us]
+            default: zh_cn
+      wakeword:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          engine:
+            type: string
+            enum: [nyumaya, porcupine, snowboy, none]
+            default: nyumaya
+          word:
+            type: string
+            description: 唤醒词
+            default: lulu
+          sensitivity:
+            type: number
+            minimum: 0
+            maximum: 1
+            default: 0.5
+          library_path:
+            type: string
+            default: ./demos/libnyumaya_premium.so.3.1.0
+          model_path:
+            type: string
+            default: ./demos/src/lulu_v3.1.907.premium
+
+  # ==========================================================================
+  # Web API
+  # ==========================================================================
+  web:
+    type: object
+    description: Web 服务配置
+    additionalProperties: false
+    properties:
+      flask:
+        type: object
+        additionalProperties: false
+        properties:
+          host:
+            type: string
+            default: 0.0.0.0
+          port:
+            type: integer
+            default: 6500
+          debug:
+            type: boolean
+            default: false
+          secret_key:
+            type: string
+            description: Flask session 密钥
+          cors:
+            type: boolean
+            default: true
+      tcp_server:
+        type: object
+        description: 移动端 TCP 控制服务（兼容旧 APP）
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: true
+          port:
+            type: integer
+            default: 6000
+          max_clients:
+            type: integer
+            default: 5
+      video_stream:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: true
+          route:
+            type: string
+            default: /video_feed
+          jpeg_quality:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 80
+
+  # ==========================================================================
+  # UI 界面
+  # ==========================================================================
+  ui:
+    type: object
+    description: LCD 界面配置
+    additionalProperties: false
+    properties:
+      theme:
+        type: string
+        enum: [light, dark]
+        default: dark
+      colors:
+        type: object
+        additionalProperties: false
+        properties:
+          background:
+            type: string
+            default: "#000000"
+          primary:
+            type: string
+            default: "#00BCD4"
+          text:
+            type: string
+            default: "#FFFFFF"
+          accent:
+            type: string
+            default: "#FF5722"
+          warning:
+            type: string
+            default: "#FFC107"
+          error:
+            type: string
+            default: "#F44336"
+          success_color:
+            type: string
+            default: "#4CAF50"
+      splash_screen:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: true
+          image_path:
+            type: string
+            description: 启动画面图片路径
+            default: ./pics/splash.png
+          duration:
+            type: number
+            description: 显示时长（秒）
+            default: 2.0
+      button_debounce:
+        type: integer
+        description: 按键消抖时间（毫秒）
+        default: 20
+      button_long_press:
+        type: integer
+        description: 长按判定时间（毫秒）
+        default: 1000
+      menu_grid:
+        type: object
+        description: 演示菜单布局
+        additionalProperties: false
+        properties:
+          cols:
+            type: integer
+            default: 4
+          rows:
+            type: integer
+            default: 3
+          icon_size:
+            type: integer
+            default: 48
+          pagination:
+            type: boolean
+            default: true
+
+  # ==========================================================================
+  # 国际化
+  # ==========================================================================
+  i18n:
+    type: object
+    description: 国际化配置
+    additionalProperties: false
+    properties:
+      default_lang:
+        type: string
+        enum: [cn, en]
+        default: cn
+      lang_file_path:
+        type: string
+        description: 语言文件目录
+        default: ./language/
+      languages:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            name:
+              type: string
+            file:
+              type: string
+        default:
+          - { code: cn, name: "中文", file: cn.la }
+          - { code: en, name: "English", file: en.la }
+
+  # ==========================================================================
+  # 文件路径
+  # ==========================================================================
+  paths:
+    type: object
+    description: 各类文件/资源路径
+    additionalProperties: false
+    properties:
+      root:
+        type: string
+        description: 工作根目录
+        default: /home/pi/RaspberryPi-CM4-main/
+      models:
+        type: string
+        description: AI 模型文件目录
+        default: /home/pi/model/
+      assets:
+        type: string
+        description: 图片/音效等资源目录
+        default: ./pics/
+      sounds:
+        type: string
+        description: 音效文件目录
+        default: ./sounds/
+      recordings:
+        type: string
+        description: 录音输出目录
+        default: ./recordings/
+      temp:
+        type: string
+        description: 临时文件目录
+        default: /tmp/rider-pi/
+      courses:
+        type: string
+        description: Jupyter Notebook 课程目录
+        default: ./courses/
+      demos:
+        type: string
+        description: 演示脚本目录
+        default: ./demos/
+
+  # ==========================================================================
+  # 日志
+  # ==========================================================================
+  logging:
+    type: object
+    description: 日志配置
+    additionalProperties: false
+    properties:
+      level:
+        type: string
+        enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
+        default: INFO
+      format:
+        type: string
+        default: "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+      date_format:
+        type: string
+        default: "%Y-%m-%d %H:%M:%S"
+      console:
+        type: boolean
+        default: true
+      file:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          path:
+            type: string
+            default: /var/log/rider-pi/
+          max_size_mb:
+            type: integer
+            default: 10
+          backup_count:
+            type: integer
+            default: 5
+      mqtt_level:
+        type: string
+        description: MQTT 日志级别（可单独降低）
+        enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL]
+        default: WARNING
+
+  # ==========================================================================
+  # 系统
+  # ==========================================================================
+  system:
+    type: object
+    description: 系统级配置
+    additionalProperties: false
+    properties:
+      update_repo:
+        type: string
+        default: https://github.com/Xgorobot/RaspberryPi-CM4
+      update_branch:
+        type: string
+        default: main
+      cpu:
+        type: object
+        additionalProperties: false
+        properties:
+          default_governor:
+            type: string
+            enum: [powersave, conservative, ondemand, performance]
+            default: conservative
+          llm_governor:
+            type: string
+            description: LLM 推理时自动切换到的 CPU 策略
+            enum: [powersave, conservative, ondemand, performance]
+            default: performance
+          llm_frequency:
+            type: string
+            description: LLM 推理时 CPU 频率 (如 "1.5GHz")
+            nullable: true
+      jupyter:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          port:
+            type: integer
+            default: 8888
+      edublock:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          port:
+            type: integer
+            default: 8081
+          server_path:
+            type: string
+            default: /home/pi/Edublocks/server/build/index.js
+      joystick:
+        type: object
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          device:
+            type: string
+            default: /dev/input/js0
+      watchdog:
+        type: object
+        description: 看门狗，监控各服务健康状态并自动重启
+        additionalProperties: false
+        properties:
+          enabled:
+            type: boolean
+            default: false
+          check_interval:
+            type: number
+            default: 10.0
+          max_restarts:
+            type: integer
+            default: 3
+          restart_window:
+            type: number
+            description: 重启计数窗口（秒）
+            default: 60.0

@@ -1,0 +1,45 @@
+From 0606b40148d34eeeb26e6e07f81ed164931a5e9d Mon Sep 17 00:00:00 2001
+From: xie <xie@xie>
+Date: Mon, 1 Jun 2026 20:14:47 +0800
+Subject: [PATCH] rk3566: add recovery-specific partition mounts.
+
+Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
+---
+ common/post-build.sh                  | 7 ++++++-
+ rk356x/BoardConfig-rk3566-tspi-v10.mk | 2 ++
+ 2 files changed, 8 insertions(+), 1 deletion(-)
+
+diff --git a/common/post-build.sh b/common/post-build.sh
+index 965b1ce..592f3ec 100755
+--- a/common/post-build.sh
++++ b/common/post-build.sh
+@@ -81,7 +81,12 @@ function fixup_fstab()
+         fixup_part "/dev/mmcblk1p1:/mnt/sdcard:auto:defaults::"
+     fi
+ 
+-    for part in ${RK_EXTRA_PARTITIONS//@/ }; do
++    PARTITIONS=${RK_EXTRA_PARTITIONS//@/ }
++    if echo $TARGET_DIR | grep -qE "_recovery/target/*$" && [ -n "${RK_RECOVERY_PARTITIONS}" ]; then
++        PARTITIONS=${RK_RECOVERY_PARTITIONS//@/ }
++    fi
++
++    for part in ${PARTITIONS}; do
+         fixup_part $part
+     done
+ }
+diff --git a/rk356x/BoardConfig-rk3566-tspi-v10.mk b/rk356x/BoardConfig-rk3566-tspi-v10.mk
+index d2472bf..e398a60 100755
+--- a/rk356x/BoardConfig-rk3566-tspi-v10.mk
++++ b/rk356x/BoardConfig-rk3566-tspi-v10.mk
+@@ -48,6 +48,8 @@ export RK_RAMBOOT_TYPE=
+ export RK_OEM_FS_TYPE=ext2
+ # Set userdata partition type, including ext2, fat
+ export RK_USERDATA_FS_TYPE=ext2
++# Recovery-only partition mapping to avoid PARTLABEL timing issues in recovery initramfs
++export RK_RECOVERY_PARTITIONS="/dev/mmcblk0p7:/oem:${RK_OEM_FS_TYPE}@/dev/mmcblk0p8:/userdata:${RK_USERDATA_FS_TYPE}"
+ #OEM config
+ export RK_OEM_DIR=oem_normal
+ # OEM build on buildroot
+-- 
+2.34.1
+

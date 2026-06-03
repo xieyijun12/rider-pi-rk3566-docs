@@ -1,0 +1,25 @@
+From f3a9621fcaf8744254863d9306b0ef76ddcd0201 Mon Sep 17 00:00:00 2001
+From: xie <xie@xie>
+Date: Mon, 1 Jun 2026 21:30:23 +0800
+Subject: [PATCH] recovery: wait for misc before clearing the boot flag.
+
+Co-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>
+---
+ bootloader.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/bootloader.c b/bootloader.c
+index a359e39..c614108 100755
+--- a/bootloader.c
++++ b/bootloader.c
+@@ -176,6 +176,7 @@ static int get_bootloader_message_block(struct bootloader_message *out) {
+ }
+ 
+ static int set_bootloader_message_block(const struct bootloader_message *in) {
++    wait_for_device(MISC_PARTITION_NAME_BLOCK);
+     FILE* f = fopen(MISC_PARTITION_NAME_BLOCK, "wb");
+     if (f == NULL) {
+         LOGE("Can't open %s\n(%s)\n", MISC_PARTITION_NAME_BLOCK, strerror(errno));
+-- 
+2.34.1
+
